@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<meta charset="UTF-8">
   <!-- Yandex.Metrika counter -->
 <script type="text/javascript">
     (function(m,e,t,r,i,k,a){
@@ -14,7 +15,6 @@
 </script>
 <noscript><div><img src="https://mc.yandex.ru/watch/115950456" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
 <!-- /Yandex.Metrika counter -->
-<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>ZeroDrop — открой кейс CS2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -604,7 +604,7 @@ let allItems = FALLBACK.map((f, i) => ({
   weapon: f.w || f.n.split('|')[0].replace('★', '').trim(),
   category: f.c || (f.k ? 'Knives' : 'Rifles')
 }));
-let spinning = false;
+let isSpinning = false;
 let upgradeSpinning = false;
 let currentCase = null;
 let activeCategory = 'Классические';
@@ -920,10 +920,10 @@ function renderCaseDetail(c) {
   $('#detailCaseIcon').style.setProperty('--case-glow', categoryColor(c));
   $('#detailCaseIcon').innerHTML = caseIconHtml(c);
   $('#bigOpenBtn').textContent = 'Открыть за ' + fmt(c.price);
-  $('#bigOpenBtn').disabled = spinning;
+  $('#bigOpenBtn').disabled = isSpinning;
   $('#gameCaseName').textContent = '— ' + c.name;
   $('#game').classList.add('active');
-  if (!spinning) {
+  if (!isSpinning) {
     cancelAnimationFrame(tickRAF);
     spinCtx = null;
     strip.innerHTML = Array.from({ length: 24 }, () => stripItemHtml(pickDrop(c))).join('');
@@ -943,7 +943,7 @@ function renderCaseDetail(c) {
 }
 function openCaseScreen(c) {
   if (!c) return;
-  if (spinning) { toast('Дождитесь завершения текущей рулетки'); return; }
+  if (isSpinning) { toast('Дождитесь завершения текущей рулетки'); return; }
   switchTab('cases');
   renderCaseDetail(c);
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -951,9 +951,10 @@ function openCaseScreen(c) {
 function showCasesCatalog() {
   $('#caseDetail').hidden = true;
   $('#casesCatalog').hidden = false;
-  if (!spinning) currentCase = null;
+  if (!isSpinning) currentCase = null;
 }
 function switchTab(tab) {
+  if (spinSession && tab !== activeTab) finishActiveSpin();
   activeTab = tab;
   document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === 'tab-' + tab));
   document.querySelectorAll('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab));
@@ -1061,8 +1062,11 @@ function closeContent() { $('#contentModal').classList.remove('active'); }
 /* ---------- Рулетка кейса ---------- */
 const strip = $('#strip');
 const roulette = $('#roulette');
+const SPIN_DURATION = 4500;
 let spinCtx = null;
 let tickRAF = 0;
+let spinSession = null;
+let spinTimer = 0;
 function stripItemHtml(it) {
   return '<div class="r-item t-' + it.t + '">' +
     '<img src="' + esc(it.img) + '" alt="" onerror="imgErr(this)">' +
@@ -1075,7 +1079,7 @@ function getStripTx() {
   return m ? (parseFloat(m[1].split(',')[4]) || 0) : 0;
 }
 function tickLoop() {
-  if (!spinCtx || !spinning) return;
+  if (!spinCtx || !isSpinning) return;
   const { containerW, itemW, gap } = spinCtx;
   const tx = getStripTx();
   const idx = Math.round((containerW / 2 - tx - itemW / 2) / (itemW + gap));
@@ -1088,7 +1092,7 @@ function tickLoop() {
   tickRAF = requestAnimationFrame(tickLoop);
 }
 function openCase(c) {
-  if (spinning || upgradeSpinning) return;
+  if (isSpinning || upgradeSpinning) return;
   if (!c || !c.pool || !c.pool.length) { toast('Пул кейса ещё формируется'); return; }
   if (state.balance < c.price) { toast('Недостаточно средств. Заберите бонус или промокод'); return; }
   audioCtx();
@@ -1098,10 +1102,14 @@ function openCase(c) {
   startSpin(c);
 }
 function startSpin(c) {
-  spinning = true;
+  isSpinning = true;
   currentCase = c;
+  $('#bigOpenBtn').disabled = true;
   const forced = state.pity >= PITY_LIMIT - 1 ? (Math.random() < 0.5 ? 'red' : 'gold') : null;
   const winner = pickDrop(c, forced);
+  const session = { winner: winner, caseData: c, finished: false, onTransitionEnd: null };
+  spinSession = session;
+  if (spinTimer) clearTimeout(spinTimer);
   if (forced) toast('Pity: гарантированный ' + (winner.t === 'gold' ? 'Нож / Перчатки' : 'Тайный'));
 
   const items = [];
@@ -1123,22 +1131,44 @@ function startSpin(c) {
   strip.style.transition = 'none';
   strip.style.transform = 'translateX(' + txStart + 'px)';
   void strip.offsetWidth;
+
+  session.onTransitionEnd = function onEnd() {
+    strip.removeEventListener('transitionend', session.onTransitionEnd);
+    finishSpin(session);
+  };
+  strip.addEventListener('transitionend', session.onTransitionEnd);
+  /* Timeout не зависит от transitionend и requestAnimationFrame в фоновой вкладке. */
+  spinTimer = setTimeout(() => finishSpin(session), SPIN_DURATION);
+
   requestAnimationFrame(() => {
-    strip.style.transition = 'transform 5s cubic-bezier(0.12, 0.75, 0.08, 1)';
+    if (spinSession !== session || session.finished) return;
+    strip.style.transition = 'transform ' + SPIN_DURATION + 'ms cubic-bezier(0.12, 0.75, 0.08, 1)';
     strip.style.transform = 'translateX(' + txTarget + 'px)';
     tickLoop.lastIdx = -1;
     tickLoop.lastTime = 0;
     cancelAnimationFrame(tickRAF);
     tickRAF = requestAnimationFrame(tickLoop);
   });
-  strip.addEventListener('transitionend', function onEnd() {
-    strip.removeEventListener('transitionend', onEnd);
-    finishSpin(winner, c);
-  });
 }
-function finishSpin(winner, c) {
+function finishActiveSpin() {
+  if (spinSession && !spinSession.finished) finishSpin(spinSession);
+}
+function finishSpin(session) {
+  if (!session || session.finished || spinSession !== session) return;
+  session.finished = true;
+  if (spinTimer) {
+    clearTimeout(spinTimer);
+    spinTimer = 0;
+  }
+  if (session.onTransitionEnd) strip.removeEventListener('transitionend', session.onTransitionEnd);
   cancelAnimationFrame(tickRAF);
-  spinning = false;
+  spinCtx = null;
+  isSpinning = false;
+  spinSession = null;
+  $('#bigOpenBtn').disabled = false;
+
+  const winner = session.winner;
+  const c = session.caseData;
   const last = strip.lastElementChild;
   if (last) last.classList.add('win');
   playWin(winner.t);
@@ -1157,6 +1187,11 @@ function finishSpin(winner, c) {
   renderUpgrade();
   setTimeout(() => showResult(winner, c), 600);
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) finishActiveSpin();
+});
+window.addEventListener('blur', finishActiveSpin);
+
 function showResult(winner, c) {
   const card = $('#resultCard');
   card.className = 'result-card t-' + winner.t;
