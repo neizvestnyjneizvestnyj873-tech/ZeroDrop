@@ -271,16 +271,6 @@
   .nav-tab.active{color:#fff;background:#1b2130;border-color:#34415f;box-shadow:0 0 18px -10px var(--accent)}
   .nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;margin-left:4px;border-radius:6px;background:#2a3550;color:#cdd8f5;font-size:11px}
   .stats{flex-shrink:0}
-  .live-feed{height:36px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#0e121b;border-bottom:1px solid var(--line);overflow:hidden}
-  .live-badge{flex:0 0 auto;color:#ff6b6b;font-size:10px;font-weight:900;letter-spacing:1.5px}
-  .live-badge::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;animation:livePulse 1.4s infinite}
-  @keyframes livePulse{50%{opacity:.35}}
-  .live-feed-track{display:flex;align-items:center;gap:18px;white-space:nowrap;overflow:hidden;flex:1}
-  .live-drop{display:inline-flex;align-items:center;gap:7px;font-size:11px;animation:liveIn .45s ease both}
-  .live-drop img{width:42px;height:26px;object-fit:contain}
-  .live-drop b{color:var(--tc,#aaa);font-weight:700}
-  .live-drop span{color:var(--muted)}
-  @keyframes liveIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
   .tab-panel{display:none}
   .tab-panel.active{display:block;animation:panelIn .25s ease}
   @keyframes panelIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
@@ -343,7 +333,6 @@
     .main-nav{gap:2px}
     .nav-tab{padding:9px 10px;font-size:12px}
     .stats{width:100%;justify-content:space-between}
-    .live-feed{padding:0 10px}
     .cases-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .case-card{min-height:200px;padding:10px}
     .case-img,.custom-case-icon{height:112px}
@@ -373,11 +362,6 @@
   </div>
 </header>
 <div class="xpbar"><div id="xpfill"></div></div>
-
-<div class="live-feed">
-  <span class="live-badge">LIVE</span>
-  <div class="live-feed-track" id="liveFeedTrack"></div>
-</div>
 
 <a class="ad-banner" href="https://t.me/TersyPC" target="_blank" rel="noopener">
   <span class="ad-label">РЕКЛАМА</span>
@@ -987,26 +971,6 @@ async function loadCrates() {
   renderCases();
   return false;
 }
-function startLiveFeed() {
-  const track = $('#liveFeedTrack');
-  const players = ['x1337', 'CsGoKing', 'NeonFalcon', 'TersyFan', 'AWP_Master', 'DropHunter', 'ZeroCool', 'MilSpecKing'];
-  function pushDrop() {
-    const rare = allItems.filter((item) => item.t === 'red' || item.t === 'gold' || item.t === 'pink');
-    if (rare.length && track) {
-      const item = rare[Math.floor(Math.random() * rare.length)];
-      const player = players[Math.floor(Math.random() * players.length)];
-      const el = document.createElement('div');
-      el.className = 'live-drop t-' + item.t;
-      el.innerHTML = '<img src="' + esc(item.img) + '" alt="" onerror="imgErr(this)"><b>' + esc(item.name) + '</b><span>' + esc(player) + ' получил</span>';
-      track.prepend(el);
-      while (track.children.length > 4) track.lastElementChild.remove();
-      setTimeout(() => el.remove(), 6500);
-    }
-    setTimeout(pushDrop, 3000 + Math.random() * 1000);
-  }
-  pushDrop();
-}
-
 function renderInventory() {
   const grid = $('#invGrid');
   $('#invCount').textContent = state.inventory.length;
@@ -1438,7 +1402,6 @@ renderInventory();
 renderBonus();
 renderUpgrade();
 switchTab('cases');
-startLiveFeed();
 loadCrates();
 loadItems().then((ok) => {
   if (!ok) return;
